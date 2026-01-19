@@ -1,0 +1,82 @@
+name: Deploy to Ubuntu Server
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Deploy Application
+    runs-on: self-hosted
+    environment: prod
+
+    env:
+      APP_DIR: /var/www/chatbot-app
+      PM2_APP_NAME: chatbot-app
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: Sync to app directory
+        run: |
+          sudo mkdir -p ${{ env.APP_DIR }}
+          sudo chown -R $USER:$USER ${{ env.APP_DIR }}
+          rsync -av --delete --exclude='.git' --exclude='node_modules' --exclude='.env' ./ ${{ env.APP_DIR }}/
+
+      - name: Create .env file from secrets
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          cat > .env << EOF
+          OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }}
+          MONGO_DB_URI=${{ secrets.MONGO_DB_URI }}
+          PORT=${{ vars.PORT || '3000' }}
+          OPENAI_MODEL=${{ vars.OPENAI_MODEL || 'gpt-4o' }}
+          NODE_ENV=production
+          EOF
+          chmod 600 .env
+
+      - name: Install production dependencies
+        working-directory: ${{ env.APP_DIR }}
+        run: npm ci --only=production
+
+      - name: Restart PM2 process
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          if pm2 describe ${{ env.PM2_APP_NAME }} > /dev/null 2>&1; then
+            pm2 restart ${{ env.PM2_APP_NAME }} --update-env
+          else
+            pm2 start server/index.js --name ${{ env.PM2_APP_NAME }} --time
+          fi
+          pm2 save
+
+      - name: Health check
+        run: |
+          PORT=${{ vars.PORT || '3000' }}
+          for i in 1 2 3 4 5; do
+            echo "Attempt $i: checking http://localhost:$PORT/health"
+            if curl -sf http://localhost:$PORT/health; then
+              echo "Health check passed"
+              exit 0
+            fi
+            echo "Waiting 5 seconds..."
+            sleep 5
+          done
+          echo "Health check failed after 5 attempts. PM2 logs:"
+          pm2 logs ${{ env.PM2_APP_NAME }} --lines 50 --nostream
+          exit 1
+
+      - name: Deployment Summary
+        run: |
+          echo "## Deployment Complete" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **PM2 Process:** ${{ env.PM2_APP_NAME }}" >> $GITHUB_STEP_SUMMARY
+          pm2 status >> $GITHUB_STEP_SUMMARY

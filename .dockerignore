@@ -1,0 +1,39 @@
+# Dependencies
+node_modules
+
+# Git
+.git
+.gitignore
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# Environment files (secrets should come from environment variables)
+.env
+.env.*
+
+# Documentation
+*.md
+LICENSE
+
+# Development files
+.github
+Dockerfile
+.dockerignore
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test files
+*.test.js
+*.spec.js
+__tests__
+coverage

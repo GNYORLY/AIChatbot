@@ -1,0 +1,193 @@
+Github and Jira Activity AI Chatbot
+
+================================================================================
+Tech Stack
+================================================================================
+
+Node.js/Express - server
+HTML/CSS - UI
+MongoDB - database
+AWS - EC2 cloud instance
+pm2 - application process manager
+Caddy - domain reverse proxy
+
+APIs:
+- OpenAI
+- Jira
+- GitHub
+
+================================================================================
+Overview
+================================================================================
+
+This application is a light implementation of a business AI chatbot that can
+query a Github org or Jira domain for user activity.
+
+This application uses openAI gpt-4o to query user input and return human-like
+responses.
+
+================================================================================
+Setup
+================================================================================
+
+1. Prerequisites:                                                
+     - Node.js v18+             
+     - npm                                                         
+     - MongoDB instance                          
+                                                                   
+2. Install dependencies:                                         
+    npm install                                                   
+                                                                  
+3. Configure environment variables:                              
+    Create a .env file in the root directory with:                
+    - OPENAI_API_KEY=your_openai_key                              
+    - MONGODB_URI=your_mongodb_connection_string          
+                                                                  
+4. Start the application:                                        
+    npm start
+    or                                      
+    npm run dev (development with hot reload)                     
+                                                                  
+5. Access application at http://localhost:3000
+
+================================================================================                                                 
+  API Usage                                                        
+================================================================================                                                 
+                                                                   
+  GET /health                                                      
+    Health check endpoint                                          
+    Response: { "status": "ok" }                                   
+                                                                   
+  GET /settings                                                    
+    Retrieve current settings for UI view (Github & Jira credentials)              
+    Response: {                                                    
+      "github": { "token": "*********", "org": "org-name" },       
+      "jira": { "token": "*********", "org": "domain", "email":    
+  "user@example.com" },                                            
+      "hasGithubToken": true,                                      
+      "hasJiraToken": true,                                        
+      "hasJiraEmail": true,                                        
+      "updatedAt": "timestamp"                                     
+    }                                                              
+                                                                   
+  POST /settings                                                   
+    Update GitHub and/or Jira credentials                          
+    Body: {                                                        
+      "githubToken": "ghp_xxx",                                    
+      "githubOrg": "org-name",                                     
+      "jiraToken": "token",                                        
+      "jiraOrg": "domain",                                         
+      "jiraEmail": "user@example.com"                              
+    }                  
+                                                                   
+  POST /chat                                                       
+    Send a message to the chatbot                                  
+    Body: {                                                        
+      "message": "What commits did John make this week?",          
+      "sessionId": "optional-session-id"                           
+    }                                                              
+    Response: {                                                    
+      "reply": "AI response text",                                 
+      "toolsCalled": 2,                                            
+      "toolResults": [...],                                        
+      "usage": { "prompt_tokens": x, "completion_tokens": y }      
+    }                                                              
+                                                                   
+  DELETE /chat/history/:sessionId                                  
+    Clear conversation history for a session                       
+    Response: { "success": true, "message": "History cleared for {sessionId}" }   
+
+================================================================================
+Workflow
+================================================================================
+
+User input is sent as a chat completion tool call to OpenAI API. The response
+contains what tools (Github/Jira API calls) the AI needs to resolve the request.
+The application will then resolve all requested tools and send the results to
+the AI which will give the final response.
+
+================================================================================
+Details
+================================================================================
+
+The AI is used to parse the request for a username. API calls to Jira/Github
+are wrapped in a user validation function that checks if the user exists in
+those organizations before making the calls.
+
+Matching algorithms are used to find potential user matches in github and jira
+if the exact name isnt inputted. The AI will ask the user if they want to view
+data from a potentially matching username.
+
+Tool call responses are formatted into cards in the chatbox for easier
+readability for users.
+
+AI handles complex queries such as those involving multiple users, data
+analysis, and comparison. It also handles cases where a user or service cannot
+be found gracefully.
+
+================================================================================
+Credentials
+================================================================================
+
+Each user's sessionId is stored in the browser and is used to save chat session
+history.
+
+Github and Jira credentials can be added via settings in the UI. Secret keys
+are not displayed in the settings modal in the web UI, only placeholder text
+for security. Keys are only updated when a valid change in the secret key field
+is detected.
+
+If any credential field is blank, its corresponding service is disabled and
+will not be used. For example, the application will not make any Jira API calls
+if there are missing credentials for Jira. The AI will tell the user that the
+service is disabled if the user tries to request data from it.
+
+If neither Jira or Github is available, no AI calls are used and a default
+message to configure settings is sent to the user for each input.
+
+When credentials are set, the application saves this info into a cloud hosted
+MongoDB database. For production, the secret keys for OpenAI and MongoDB are 
+stored in Github Secrets.
+
+================================================================================
+Deployment
+================================================================================
+
+A basic CI/CD pipeline was created for this application using Github Action
+Runners. The app is hosted on AWS and accessible through personal domain via 
+Caddy reverse proxy. 
+
+Access application here: chatbot.jeanniechiem.com
+
+Node.js application process is managed with pm2 which ensures that the
+application is running and healthy. Deploy script updates prod AWS application
+on each push to main branch on Github.
+
+================================================================================
+Optimizations
+================================================================================
+
+- Usernames are cached for 1 hour before a new user list request to the Github
+or Jira API is made. If a new user was recently added to Github or Jira, the
+chatbot will not see that for a whole hour.
+
+- Tool calls are executed in parallel to speed up external API call execution.
+
+- Disable tools when corresponding service is unavailable to prevent unneeded
+API calls.
+
+================================================================================
+Potential Improvements
+================================================================================
+
+- Improve user matching by storing user aliases (usernames/emails/etc.) in
+database. Application can check for matching aliases for a user to improve
+username matching.
+- Cache tool call responses to speed up response processing.
+- Automatic username search when user is not found in cache to handle new users.
+- More setting options for users in database. For example, resetting chat 
+sessions or adjusting AI settings or model version.
+
+
+
+
